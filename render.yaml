@@ -1,0 +1,34 @@
+# Render Blueprint for the LegacyVault API (the frontend is deployed on Vercel).
+# Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: legacyvault-api
+    runtime: node
+    rootDir: backend
+    plan: free # change to "starter" (always on) and uncomment the disk below to keep uploaded files
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGO_URI
+        sync: false # paste your MongoDB Atlas connection string when prompted
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLIENT_URL
+        sync: false # your Vercel URL, e.g. https://legacyvault.vercel.app
+      - key: MAX_DOCUMENT_SIZE_MB
+        value: "10"
+      - key: STORAGE_QUOTA_MB
+        value: "1024"
+    # Persistent disk (paid plans only). Without it, uploaded files are erased on every restart/deploy.
+    # To enable: set plan to starter, uncomment these lines, and add env var UPLOAD_DIR=/var/data/uploads
+    # disk:
+    #   name: uploads
+    #   mountPath: /var/data
+    #   sizeGB: 1

@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Build output
+frontend/dist/
+
+# Runtime data (keep the folders, not the files)
+backend/uploads/**
+!backend/uploads/documents/
+!backend/uploads/avatars/
+!backend/uploads/**/.gitkeep
+backend/logs/*
+!backend/logs/.gitkeep
+
+# Local tool settings
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

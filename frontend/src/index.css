@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+/* Class-based dark mode, toggled from Settings → Theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand palette: emerald (primary) + navy (secondary). */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-navy-50: #f2f5fb;
+  --color-navy-100: #e1e7f3;
+  --color-navy-200: #c3cee4;
+  --color-navy-300: #94a5c7;
+  --color-navy-400: #6378a3;
+  --color-navy-500: #435781;
+  --color-navy-600: #324467;
+  --color-navy-700: #243351;
+  --color-navy-800: #172340;
+  --color-navy-900: #0d1730;
+  --color-navy-950: #070e20;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-elevated: 0 10px 30px -10px rgb(15 23 42 / 0.18), 0 4px 10px -6px rgb(15 23 42 / 0.1);
+}
+
+/* Semantic surface tokens that switch with the theme. */
+@theme inline {
+  --color-canvas: var(--lv-canvas);
+  --color-surface: var(--lv-surface);
+  --color-subtle: var(--lv-subtle);
+  --color-line: var(--lv-line);
+  --color-ink: var(--lv-ink);
+  --color-muted: var(--lv-muted);
+}
+
+:root {
+  --lv-canvas: #f6f7f9;
+  --lv-surface: #ffffff;
+  --lv-subtle: #f1f3f6;
+  --lv-line: #e6e8ec;
+  --lv-ink: #0d1730;
+  --lv-muted: #64708a;
+  color-scheme: light;
+}
+
+.dark {
+  --lv-canvas: #070e20;
+  --lv-surface: #0e1830;
+  --lv-subtle: #152140;
+  --lv-line: #22304f;
+  --lv-ink: #e7ecf5;
+  --lv-muted: #93a1bd;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans;
+  }
+  ::selection {
+    @apply bg-emerald-500/20;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-emerald-500;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+  .field {
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition
+      focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 focus:outline-none disabled:opacity-60;
+  }
+  .field-error {
+    @apply border-red-400 focus:border-red-500 focus:ring-red-500/15;
+  }
+}
+
+/* Markdown content inside Personal Instructions. */
+.prose-lv h1,
+.prose-lv h2,
+.prose-lv h3 {
+  @apply mt-4 mb-2 font-semibold text-ink;
+}
+.prose-lv h1 { @apply text-xl; }
+.prose-lv h2 { @apply text-lg; }
+.prose-lv h3 { @apply text-base; }
+.prose-lv p { @apply my-2 leading-relaxed; }
+.prose-lv ul { @apply my-2 list-disc pl-5; }
+.prose-lv ol { @apply my-2 list-decimal pl-5; }
+.prose-lv a { @apply text-emerald-600 underline; }
+.prose-lv code { @apply rounded bg-subtle px-1 py-0.5 text-[0.85em]; }
+.prose-lv blockquote { @apply my-2 border-l-4 border-emerald-500/40 pl-3 text-muted; }
+.prose-lv strong { @apply font-semibold text-ink; }
