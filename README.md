@@ -322,25 +322,69 @@ npm test      # runs the backend API test suite (Vitest + Supertest + in-memory 
 
 ## AI development experience (Code0)
 
-> ✍️ **TODO (author):** This section must describe **your own real use** of the
-> [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0).
-> Replace every placeholder below with what actually happened. Don't describe anything you didn't do.
+Code0 (CodeZero), a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0), was used on 20 December 2026 to explain and review this codebase. It was not asked to change any code. Each claim it made was then checked against the code. That checking was done with Claude Code.
 
-**How I used Code0 overall:** _1–3 sentences: how you used it (explaining code, generating components, writing tests, debugging) and what you checked yourself._
+### 1. Explaining the upload flow
 
-### Development activities with Code0
+**What I asked:** explain how a request to upload a document flows through the project, from the route to the controller, service, repository and model, naming the files involved.
 
-Suggested areas where Code0 fits this codebase. Pick the 3–5 you actually did:
+**What it said:** route (`documentRoutes.js`) → `protect` → multer (`upload.js`) → validators → `validBody` → `documentService.create` (quota check, activity log) → `BaseRepository` → `Document` model → `201 "Document uploaded"`.
 
-| # | Activity | Prompt / what I asked Code0 | How it helped | What I verified independently | Outcome |
-| --- | --- | --- | --- | --- | --- |
-| 1 | _e.g. Understanding the layered architecture (`routes → controllers → services → repositories`)_ | _…_ | _…_ | _…_ | _…_ |
-| 2 | _e.g. Building a component or API endpoint_ | _…_ | _…_ | _…_ | _…_ |
-| 3 | _e.g. Debugging the empty `category=` validation bug_ | _…_ | _…_ | _…_ | _…_ |
-| 4 | _e.g. Writing additional Vitest/Supertest cases_ | _…_ | _…_ | _…_ | _…_ |
-| 5 | _e.g. Refactoring for reuse (e.g. `createResourceService`)_ | _…_ | _…_ | _…_ | _…_ |
+**Checked:** correct. Every file and function it named is real and in the right order. The only slip was writing `/documents` instead of `/api/documents`.
 
-**What I learned / where the AI was wrong:** _Note at least one suggestion you rejected or corrected, and why._
+### 2. Reviewing the login code
+
+**What I asked:** explain how a logged-in request is checked, list real security problems with file and line, list missing tests, and write the most useful missing test. I told it not to edit any files.
+
+**What happened:** its step-by-step explanation of the header → JWT → user lookup → `tokenVersion` check was correct. After that it got stuck repeating the same paragraphs many times and never produced the list of problems or the test.
+
+**What it missed:** logout doesn't invalidate a token (`authController.js` only replies "Logged out"), so a copied token keeps working until it expires. This was already listed under [Known limitations](#known-limitations), but Code0 didn't mention it.
+
+### 3. Reviewing the server before release
+
+**What I asked:**
+
+> Act as a senior security and reliability engineer. Review the entire LegacyVault codebase (backend/src and frontend/src) for production-readiness gaps that are commonly missed during rapid prototyping. [...] List every missing safeguard with the exact file path and line number and a severity (high/medium/low). Then propose a plan to fix them. Do not write or change any code.
+
+The five areas were request limits, login and permission checks, input validation and uploads, errors and timeouts, and database safety.
+
+**What it produced:** 29 findings with file, line, severity and confidence, and a three-phase fix plan. It did not change any code.
+
+**True:**
+
+| Code0 said | Checked | Decision |
+| --- | --- | --- |
+| The upload check trusts the MIME type the browser sends (`upload.js:24-31`) | True. Only the declared type and the extension are checked, not the file's contents | Open, listed as a known limitation |
+| No lockout per account after failed logins | True. `authLimiter` allows 20 tries per 15 minutes per network address only | Open, listed as a known limitation |
+| No database timeouts (`db.js:8`) | Partly true. `mongoose.connect(uri)` sets no query or socket timeout | Open, listed as a known limitation |
+| The JWT is stored in `localStorage` | True, by design. Already a known limitation. React escapes text and nothing in the frontend inserts raw HTML | Kept |
+
+**Wrong:**
+
+| Code0 said | What the code does | Decision |
+| --- | --- | --- |
+| The 100 KB body limit is too small for uploads, so raise it to 50 MB (High) | Uploads are multipart and go through multer, which has its own 10 MB limit. The 100 KB limit applies only to JSON. Raising it would only make large-body abuse easier | Rejected |
+| Add a TTL index on `expiryDate` to clean up expired documents | MongoDB would then delete a user's passport or insurance record on its expiry date. LegacyVault keeps expired documents on purpose and flags them | Rejected, harmful |
+| A deleted user's token still works | `auth.js:17` rejects a token whose user no longer exists | Rejected |
+| A failed validation leaves the uploaded file on disk | Multer runs before validation, and `errorHandler.js:41` deletes `req.file` on any error | Rejected |
+| Double extensions like `evil.pdf.exe` get through | The last extension must be in the allowed list for the declared type, so `.exe` is refused | Rejected |
+| `req.query` can be read again unsanitised | `sanitize.js:25` replaces it with a cleaned, fixed copy | Rejected |
+| `tokenVersion` needs an index | The user is looked up by `_id`, which is always indexed | Rejected |
+| Two password changes at once can leave old tokens valid | Both raise `tokenVersion`, so tokens issued before either change are refused | Rejected |
+| The connection pool defaults to 5 | Mongoose 9 defaults to 100 | Rejected |
+| The login limit is too strict, and also too weak | It said both in the same point | Rejected |
+
+**True, but left as it is:** profile photos are public by URL (random names, already a known limitation), rate limits are skipped while tests run, and lists return at most 50 items per page.
+
+### What to take from it
+
+| Task | Result |
+| --- | --- |
+| Explaining the upload flow | Accurate and useful for finding my way around |
+| Reviewing the login code | Correct explanation, then it looped and never finished |
+| Reviewing the server | Three real gaps found, ten claims wrong, two of its fixes would have caused harm |
+
+Code0 was good at pointing at areas worth a second look. It was not reliable about how serious a problem was, or whether it existed at all: it often described a risk without reading the code that already handles it. Every point had to be checked before acting on it.
 
 ---
 
@@ -352,6 +396,9 @@ Suggested areas where Code0 fits this codebase. Pick the 3–5 you actually did:
 - **Profile photos are public by URL.** They use unguessable random names but are served statically (vault documents are not).
 - **JWT is stored in `localStorage`.** That's simple and survives refreshes, but an httpOnly cookie with refresh tokens would be safer against XSS.
 - **Logout is client-side.** Tokens are stateless and stay valid until expiry, unless the password changes.
+- **Uploaded file contents are not checked.** The server accepts a file if its declared MIME type and extension are on the allowed list; it doesn't inspect the bytes (found in the Code0 review).
+- **Failed logins are limited per network address only** (20 per 15 minutes). There is no lockout per account, so a spread-out guessing attack isn't slowed (found in the Code0 review).
+- **No database query or socket timeouts are set.** A stuck MongoDB call can hold a request open (found in the Code0 review).
 - **The "Reminder alerts" and "Weekly summary" preferences are saved but don't trigger anything yet.** Email and push delivery is future scope. Reminders appear in-app only.
 - **Pricing is UI-only.** No billing.
 - **Language preference is stored, but the UI is English only** (no i18n yet).
