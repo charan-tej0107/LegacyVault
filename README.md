@@ -233,9 +233,12 @@ cp backend/.env.example backend/.env
 | `JWT_SECRET` | Secret used to sign JWTs (**required in production**) | dev-only fallback |
 | `JWT_EXPIRES_IN` | Token lifetime | `7d` |
 | `PORT` | API port | `5000` |
-| `CLIENT_URL` | Allowed CORS origin | `http://localhost:5173` |
+| `CLIENT_URL` | Allowed frontend origin(s) for CORS, comma-separated | `http://localhost:5173` |
 | `MAX_DOCUMENT_SIZE_MB` | Max upload size | `10` |
 | `STORAGE_QUOTA_MB` | Per-user storage quota | `1024` |
+| `UPLOAD_DIR` | Where uploaded files are stored | `backend/uploads` |
+
+The frontend has one optional variable, `VITE_API_URL` in `frontend/.env`: the API's address when it runs on another host (for example `https://legacyvault-api.onrender.com`). Leave it empty in development; Vite proxies `/api` to port 5000.
 
 
 ---
@@ -269,6 +272,8 @@ Password: Demo@1234
 (The login page also has a *"Fill demo account"* button in development.) The demo profile is intentionally incomplete, so the Readiness Score shows suggestions.
 
 **Production build:** `npm run build` writes the static frontend to `frontend/dist/`. Serve it from any static host and point `/api` at the Express server (or set `VITE_API_URL`).
+
+**Deployment:** the repo includes a Render blueprint for the API ([`render.yaml`](render.yaml)) and a Vercel config for the frontend ([`frontend/vercel.json`](frontend/vercel.json)), with MongoDB Atlas as the database. Step-by-step instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
