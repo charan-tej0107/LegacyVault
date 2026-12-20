@@ -237,8 +237,6 @@ cp backend/.env.example backend/.env
 | `MAX_DOCUMENT_SIZE_MB` | Max upload size | `10` |
 | `STORAGE_QUOTA_MB` | Per-user storage quota | `1024` |
 
-> 🔐 **Keeping the database password out of the project folder:** any variable can be set in the operating system's environment instead of `backend/.env`, and real environment variables take priority over `.env`. On Windows, for example:
-> `[Environment]::SetEnvironmentVariable('MONGO_URI', '<your connection string>', 'User')`, then restart the terminal or VS Code.
 
 ---
 
@@ -316,7 +314,6 @@ npm test      # runs the backend API test suite (Vitest + Supertest + in-memory 
 | ![Document preview](docs/screenshots/document-preview.jpg) | ![Global search](docs/screenshots/global-search.jpg) |
 | **Secure in-app PDF preview** | **Global search (Ctrl + K)** |
 
-> 🎥 **Demo video:** _add a link to a short screen recording (Loom / YouTube unlisted) here._
 
 ---
 
