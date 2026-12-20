@@ -6,6 +6,8 @@ LegacyVault is a full-stack **MERN** web app that keeps a person's important doc
 
 It is **not** a password manager and **not** a legal-will platform. It is a personal document organiser built for **emergency preparedness**: when something unexpected happens, your family can find what they need in one place.
 
+**🔗 Live link:** https://legacy-vault-xi.vercel.app/
+
 ![Dashboard](docs/screenshots/dashboard.jpg)
 
 ---
