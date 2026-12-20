@@ -50,6 +50,14 @@ export class BaseRepository {
     return this.model.deleteMany(filter);
   }
 
+  updateOne(filter, update) {
+    return this.model.updateOne(filter, update);
+  }
+
+  findOneAndUpdate(filter, update, options = {}) {
+    return this.model.findOneAndUpdate(filter, update, { returnDocument: 'after', ...options });
+  }
+
   updateMany(filter, update) {
     return this.model.updateMany(filter, update);
   }

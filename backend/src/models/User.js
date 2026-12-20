@@ -28,6 +28,9 @@ const userSchema = new mongoose.Schema(
     tokenVersion: { type: Number, default: 0 },
     passwordResetToken: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false },
+    // Per-account brute-force protection (see authService.login).
+    failedLoginAttempts: { type: Number, default: 0, select: false },
+    lockUntil: { type: Date, default: null, select: false },
   },
   {
     timestamps: true,
@@ -39,6 +42,8 @@ const userSchema = new mongoose.Schema(
         delete ret.passwordResetExpires;
         delete ret.passwordChangedAt;
         delete ret.tokenVersion;
+        delete ret.failedLoginAttempts;
+        delete ret.lockUntil;
         delete ret.__v;
         delete ret.id;
         return ret;

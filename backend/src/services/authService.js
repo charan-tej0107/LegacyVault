@@ -5,7 +5,27 @@ import { generateResetToken, hashResetToken, signToken } from '../utils/token.js
 import { activityService } from './activityService.js';
 
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+// After this many wrong passwords in a row, the account refuses logins for LOCK_MS,
+// whichever network address they come from (the per-IP authLimiter can't stop that).
+export const MAX_FAILED_LOGINS = 10;
+export const LOCK_MS = 15 * 60 * 1000;
 const authPayload = (user) => ({ token: signToken(user), user });
+
+/** Counts a wrong password atomically (safe under parallel requests) and locks the account at the limit. */
+async function recordFailedLogin(userId) {
+  const updated = await userRepository.findOneAndUpdate(
+    { _id: userId },
+    { $inc: { failedLoginAttempts: 1 } },
+    { projection: '+failedLoginAttempts' },
+  );
+  if (updated && updated.failedLoginAttempts >= MAX_FAILED_LOGINS) {
+    await userRepository.updateOne(
+      { _id: userId },
+      { failedLoginAttempts: 0, lockUntil: new Date(Date.now() + LOCK_MS) },
+    );
+  }
+}
 
 export const authService = {
   async register({ name, email, password }) {
@@ -27,10 +47,22 @@ export const authService = {
   },
 
   async login({ email, password }) {
-    const user = await userRepository.findOne({ email }, '+password');
+    const user = await userRepository.findOne({ email }, '+password +failedLoginAttempts +lockUntil');
     // Same message for unknown email and wrong password: don't reveal which accounts exist.
-    if (!user || !(await user.comparePassword(password))) {
+    if (!user) throw ApiError.unauthorized('Invalid email or password');
+
+    if (user.lockUntil && user.lockUntil > new Date()) {
+      const minutes = Math.ceil((user.lockUntil - Date.now()) / 60000);
+      throw ApiError.tooManyRequests(`Too many failed login attempts. Try again in ${minutes} minute(s) or reset your password.`);
+    }
+
+    if (!(await user.comparePassword(password))) {
+      await recordFailedLogin(user._id);
       throw ApiError.unauthorized('Invalid email or password');
+    }
+
+    if (user.failedLoginAttempts || user.lockUntil) {
+      await userRepository.updateOne({ _id: user._id }, { failedLoginAttempts: 0, lockUntil: null });
     }
     return authPayload(user);
   },
@@ -63,6 +95,9 @@ export const authService = {
     user.password = password;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
+    // Proving access to the email also lifts a login lock.
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     await user.save();
     return authPayload(user);
   },

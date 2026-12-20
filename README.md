@@ -180,10 +180,11 @@ frontend/src/
 - Every query is scoped by `user`, so accessing another user's record returns **404** (no information leak).
 - Only validated fields reach the database (`matchedData`), which blocks mass-assignment such as setting `user` in the body.
 - Vault files are **never served statically**. They are streamed through `GET /api/documents/:id/file` after an ownership check, and stored under random UUID names.
-- Uploads are restricted by MIME type **and** extension (PDF, JPG, PNG, WebP, TXT, DOC, DOCX), 10 MB per file, with a per-user storage quota. Files from failed requests are deleted automatically.
+- Uploads are restricted by MIME type **and** extension (PDF, JPG, PNG, WebP, TXT, DOC, DOCX), 10 MB per file, with a per-user storage quota. After saving, the server reads the file's first bytes and refuses it if they don't match the declared type (for example an `.exe` renamed to `.pdf`). Files from failed requests are deleted automatically.
 - Search terms are regex-escaped (no ReDoS / regex injection). Keys starting with `$` or containing `.` are stripped from input. `express-mongo-sanitize` doesn't work with Express 5, so the project has its own middleware.
 - Forgot-password responses are the same whether or not the email exists. Reset tokens are stored **hashed** and expire after 15 minutes.
-- Login, register and password-reset endpoints have a stricter rate limit (20 requests / 15 min).
+- Login, register and password-reset endpoints have a stricter rate limit (20 requests / 15 min per network address). On top of that, an account is locked for 15 minutes after 10 wrong passwords in a row, from any address; a password reset lifts the lock.
+- Every database query and aggregation has a 10-second server-side time limit, and the connection gives up after 10 seconds without a server or 30 seconds of silence. A timed-out request returns `503` instead of hanging.
 
 ---
 
@@ -285,7 +286,7 @@ Password: Demo@1234
 npm test      # runs the backend API test suite (Vitest + Supertest + in-memory MongoDB)
 ```
 
-**36 automated tests** cover the main workflows end to end through the HTTP API:
+**48 automated tests** cover the main workflows end to end through the HTTP API:
 
 - **Auth:** registration, password hashing, duplicate email (409), validation errors, login success/failure, NoSQL-injection attempt, protected routes, invalid tokens, forgot/reset flow (single-use token), old tokens rejected after a password change.
 - **Documents:** upload with metadata, file stored on disk, disallowed file types, missing file, orphaned file cleaned up after a validation failure, search, filter, sort, pagination, empty filter params, invalid ObjectId (400), cross-user access (404), authenticated file streaming, file replacement (old file deleted), delete (file removed).
@@ -294,6 +295,7 @@ npm test      # runs the backend API test suite (Vitest + Supertest + in-memory 
 - **Search, activity, notifications:** cross-module search scoped to the user, regex-safe search, newest-first activity, notifications and the in-app preference.
 - **Profile:** update, email conflict, avatar upload/serve, account deletion removes all data.
 - **Errors:** consistent JSON for unknown routes and malformed JSON.
+- **Hardening** (`tests/hardening.test.js`): fake files rejected by content for documents, replacements and avatars, with every allowed type accepted; per-account lockout after 10 failures, other accounts unaffected, counter reset on success, unlock after the lock period or a password reset; query time limits applied, and a timed-out query returns 503.
 
 **Manual testing:** every page was exercised in the browser (desktop, 1024 px and 375 px mobile, light and dark mode): login/logout, session expiry redirect, document upload with client and server validation, PDF preview, global search navigation, reminder completion, medical profile save (score updated live), mobile navigation drawer.
 
@@ -326,7 +328,7 @@ npm test      # runs the backend API test suite (Vitest + Supertest + in-memory 
 
 ## AI development experience (Code0)
 
-Code0 (CodeZero), a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0), was used on 20 December 2026 to explain and review this codebase. It was not asked to change any code. Each claim it made was then checked against the code. That checking was done with Claude Code.
+Code0 (CodeZero), a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0), was used on 20 December 2026 to explain and review this codebase. It was not asked to change any code. Each claim it made was then checked against the code. That checking, and the fixes for the real gaps, were done with Claude Code.
 
 ### 1. Explaining the upload flow
 
@@ -358,9 +360,9 @@ The five areas were request limits, login and permission checks, input validatio
 
 | Code0 said | Checked | Decision |
 | --- | --- | --- |
-| The upload check trusts the MIME type the browser sends (`upload.js:24-31`) | True. Only the declared type and the extension are checked, not the file's contents | Open, listed as a known limitation |
-| No lockout per account after failed logins | True. `authLimiter` allows 20 tries per 15 minutes per network address only | Open, listed as a known limitation |
-| No database timeouts (`db.js:8`) | Partly true. `mongoose.connect(uri)` sets no query or socket timeout | Open, listed as a known limitation |
+| The upload check trusts the MIME type the browser sends (`upload.js:24-31`) | True. Only the declared type and the extension are checked, not the file's contents | **Fixed.** The server now reads the first bytes of every uploaded document and profile photo and refuses it if they don't match the type |
+| No lockout per account after failed logins | True. `authLimiter` allows 20 tries per 15 minutes per network address only | **Fixed.** 10 wrong passwords in a row lock that account for 15 minutes, whatever address they come from. A successful login resets the count, and a password reset lifts the lock |
+| No database timeouts (`db.js:8`) | Partly true. `mongoose.connect(uri)` sets no query or socket timeout | **Fixed.** Every query is stopped after 10 seconds, the connection gives up after 10 seconds without a server and 30 seconds of silence, and a timeout returns 503 |
 | The JWT is stored in `localStorage` | True, by design. Already a known limitation. React escapes text and nothing in the frontend inserts raw HTML | Kept |
 
 **Wrong:**
@@ -386,7 +388,7 @@ The five areas were request limits, login and permission checks, input validatio
 | --- | --- |
 | Explaining the upload flow | Accurate and useful for finding my way around |
 | Reviewing the login code | Correct explanation, then it looped and never finished |
-| Reviewing the server | Three real gaps found, ten claims wrong, two of its fixes would have caused harm |
+| Reviewing the server | Three real gaps found and fixed (12 tests added, 48 in total), ten claims wrong, two of its fixes would have caused harm |
 
 Code0 was good at pointing at areas worth a second look. It was not reliable about how serious a problem was, or whether it existed at all: it often described a risk without reading the code that already handles it. Every point had to be checked before acting on it.
 
@@ -400,9 +402,7 @@ Code0 was good at pointing at areas worth a second look. It was not reliable abo
 - **Profile photos are public by URL.** They use unguessable random names but are served statically (vault documents are not).
 - **JWT is stored in `localStorage`.** That's simple and survives refreshes, but an httpOnly cookie with refresh tokens would be safer against XSS.
 - **Logout is client-side.** Tokens are stateless and stay valid until expiry, unless the password changes.
-- **Uploaded file contents are not checked.** The server accepts a file if its declared MIME type and extension are on the allowed list; it doesn't inspect the bytes (found in the Code0 review).
-- **Failed logins are limited per network address only** (20 per 15 minutes). There is no lockout per account, so a spread-out guessing attack isn't slowed (found in the Code0 review).
-- **No database query or socket timeouts are set.** A stuck MongoDB call can hold a request open (found in the Code0 review).
+- **Account lockout can be triggered by someone else.** Anyone who knows your email can lock it for 15 minutes with 10 wrong passwords. A password reset unlocks it straight away.
 - **The "Reminder alerts" and "Weekly summary" preferences are saved but don't trigger anything yet.** Email and push delivery is future scope. Reminders appear in-app only.
 - **Pricing is UI-only.** No billing.
 - **Language preference is stored, but the UI is English only** (no i18n yet).

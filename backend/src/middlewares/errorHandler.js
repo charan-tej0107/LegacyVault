@@ -29,6 +29,11 @@ function normalizeError(err) {
     return ApiError.badRequest(message);
   }
 
+  // A query hit QUERY_TIMEOUT_MS (config/mongoose.js), or the database could not be reached in time.
+  if (err.code === 50 || err.codeName === 'MaxTimeMSExpired' || err.name === 'MongoServerSelectionError') {
+    return new ApiError(503, 'The database took too long to respond. Please try again.');
+  }
+
   if (err.type === 'entity.parse.failed') return ApiError.badRequest('Malformed JSON body');
   if (err.type === 'entity.too.large') return new ApiError(413, 'Request body is too large');
 
