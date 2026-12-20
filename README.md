@@ -216,7 +216,7 @@ Base URL: `/api`. All routes except auth and health require `Authorization: Bear
 **Prerequisites:** Node.js 20+ (built with Node 24), npm, and *either* a MongoDB connection string (local MongoDB or a free MongoDB Atlas cluster) *or* nothing, if you use the in-memory option below.
 
 ```bash
-git clone <your-repo-url> legacyvault
+git clone https://github.com/charan-tej0107/LegacyVault.git legacyvault
 cd legacyvault
 npm run install:all          # installs backend/ and frontend/ dependencies
 ```
